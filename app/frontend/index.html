@@ -5,6 +5,14 @@
     <link rel="icon" ref="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Opentrader</title>
+    <script>
+      // 让 healthcheck 走同源后端，避免默认 http://localhost:8000 在 Docker/远程部署下失效
+      try {
+        if (!localStorage.getItem("APP_URL")) {
+          localStorage.setItem("APP_URL", window.location.origin);
+        }
+      } catch (e) {}
+    </script>
     <script type="module" crossorigin src="/assets/index-DTKnr6h1.js"></script>
   </head>
   <body>

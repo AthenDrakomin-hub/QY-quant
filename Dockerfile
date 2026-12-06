@@ -38,6 +38,14 @@ COPY --from=skeleton /app/.moon/docker/sources .
 # Build something (optional)
 RUN moon run app:build
 
+# ===== QY-quant 二开固化：在 build 产物上打 i18n + APP_URL 补丁 =====
+# 1) 把仓库里改好的 index.html（含 APP_URL 同源注入）覆盖到 build 产物
+COPY app/frontend/index.html /app/app/frontend/index.html
+# 2) 主 bundle 策略入口文案本地化（CCR/CCG 风格），perl 处理 CRLF+UTF-8
+COPY scripts/i18n-patch.sh /tmp/i18n-patch.sh
+RUN chmod +x /tmp/i18n-patch.sh && /tmp/i18n-patch.sh /app/app/frontend/assets/ && rm /tmp/i18n-patch.sh
+# ===== 二开固化结束 =====
+
 # Remove unneeded files and folders
 RUN moon docker prune
 
@@ -55,6 +63,7 @@ COPY --from=build /app/packages/prisma/seed.mjs ./packages/prisma/seed.mjs
 
 # Copy the entrypoint script to run migrations before starting the app
 COPY bin/docker-entry.sh /app/bin/docker-entry.sh
+
 ENTRYPOINT ["/app/bin/docker-entry.sh"]
 
 WORKDIR /app/app
