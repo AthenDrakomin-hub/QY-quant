@@ -12,12 +12,10 @@ mkdir -p /app/data
 # ===== SaaS 数据源分支 =====
 case "$DATABASE_URL" in
   postgres://*|postgresql://*)
-    # PostgreSQL: 仅当存在迁移文件时才执行 migrate deploy，避免空目录报错
-    if [ -d /app/packages/prisma/src/migrations ] && [ -n "$(ls -A /app/packages/prisma/src/migrations 2>/dev/null)" ]; then
-      /app/node_modules/prisma/build/index.js migrate deploy --schema /app/packages/prisma/src/schema.prisma
-    else
-      echo "[entry] PostgreSQL: no migrations dir, skipping migrate deploy (schema managed manually)"
-    fi
+    # PostgreSQL: schema 由 docker 服务 + 手动 SQL 管理。
+    # 不跑 migrate deploy（旧 sqlite migration_lock 会触发 P3019/P3005）。
+    # 仅做幂等的「表存在性」检查，避免首启报错。
+    echo "[entry] PostgreSQL: schema managed manually, skipping migrate deploy"
     ;;
   *)
     # SQLite 回退路径

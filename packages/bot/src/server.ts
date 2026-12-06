@@ -6,6 +6,9 @@ import fastifyStatic from "@fastify/static";
 import { fastifyTRPCPlugin } from "@trpc/server/adapters/fastify";
 import { appRouter } from "@opentrader/trpc";
 import { createContext } from "./trpc.js";
+// ===== QY-quant SaaS 独立页面 =====
+import { registerSaasPages } from "./saas-pages.js";
+// ===== SaaS 独立页面导入结束 =====
 
 // Path to the current file
 const __filename = fileURLToPath(import.meta.url);
@@ -32,6 +35,10 @@ export const createServer = (params: CreateServerOptions) => {
   fastify.register(fastifyCors, {
     origin: true,
   });
+
+  // ===== QY-quant SaaS：注册 /login /register /admin 独立页（先于静态兜底）=====
+  registerSaasPages(fastify);
+  // ===== SaaS 独立页注册结束 =====
 
   fastify.register(fastifyStatic, {
     root: staticDir,

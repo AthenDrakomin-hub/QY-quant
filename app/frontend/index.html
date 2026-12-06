@@ -12,6 +12,29 @@
           localStorage.setItem("APP_URL", window.location.origin);
         }
       } catch (e) {}
+
+      // ===== QY-quant SaaS：未登录时显示登录入口（不强制跳转，保留旧版内嵌密码提示）=====
+      // 已登录（localStorage["ADMIN_PASSWORD"] 存有 Bearer <jwt>）则不打扰；
+      // 未登录则在左上角注入一个“登录 / 注册”悬浮按钮，点击进 /login。
+      try {
+        if (!localStorage.getItem("ADMIN_PASSWORD")) {
+          const btn = document.createElement("div");
+          btn.style.cssText =
+            "position:fixed;top:12px;left:12px;z-index:99999;background:#38bdf8;color:#0f172a;" +
+            "padding:8px 14px;border-radius:8px;font:600 13px/1 -apple-system,Segoe UI,Roboto,sans-serif;" +
+            "cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);";
+          btn.textContent = "🔐 登录 / 注册";
+          btn.addEventListener("click", () => {
+            window.location.href = "/login";
+          });
+          const mount = () => {
+            if (document.body) document.body.appendChild(btn);
+            else setTimeout(mount, 50);
+          };
+          mount();
+        }
+      } catch (e) {}
+      // ===== SaaS 未登录入口结束 =====
     </script>
     <script type="module" crossorigin src="/assets/index-DTKnr6h1.js"></script>
   </head>
