@@ -60,6 +60,7 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/packages/prisma/src/schema.prisma ./packages/prisma/src/schema.prisma
 COPY --from=build /app/packages/prisma/src/migrations ./packages/prisma/src/migrations
 COPY --from=build /app/packages/prisma/seed.mjs ./packages/prisma/seed.mjs
+COPY --from=build /app/packages/prisma/seed-crypto.mjs ./packages/prisma/seed-crypto.mjs
 
 # Copy the entrypoint script to run migrations before starting the app
 COPY bin/docker-entry.sh /app/bin/docker-entry.sh

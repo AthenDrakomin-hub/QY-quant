@@ -16,6 +16,7 @@
  * Repository URL: https://github.com/bludnic/opentrader
  */
 import { PrismaClient } from "@prisma/client";
+import { hashPassword } from "./seed-crypto.mjs";
 
 const prisma = new PrismaClient();
 
@@ -24,11 +25,21 @@ async function main() {
     where: {
       id: 1,
     },
-    update: {},
+    update: {
+      role: "Admin",
+    },
     create: {
       email: "onboarding@opentrader.pro",
       displayName: "Open Trader",
       role: "Admin",
+      // ===== QY-quant SaaS：管理员默认终身会员 + 强默认密码 =====
+      // 默认密码 admin12345，部署后请立即登录修改
+      passwordHash: hashPassword(process.env.ADMIN_SEED_PASSWORD || "admin12345"),
+      isLifetime: true,
+      vipExpireAt: null,
+      maxBots: 50,
+      registeredAt: new Date(),
+      // ===== SaaS 字段结束 =====
     },
   });
   console.log(`👤 Created user "${user.email}"`);

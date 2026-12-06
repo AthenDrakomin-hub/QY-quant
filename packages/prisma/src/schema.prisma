@@ -22,10 +22,17 @@ generator zod {
 //   url      = env("DATABASE_URL") // uses connection pooling
 // }
 
-datasource sqlite {
-  provider = "sqlite"
+// ===== QY-quant SaaS 化：切换为 PostgreSQL（多用户并发读写）=====
+datasource postgres {
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
+
+// datasource sqlite {
+//   provider = "sqlite"
+//   url      = env("DATABASE_URL")
+// }
+// ===== SaaS 数据源切换结束 =====
 
 // enum ExchangeCode {
 //   OKX
@@ -95,10 +102,47 @@ model User {
   displayName String?
   role        String  @default("User")
 
+  // ===== QY-quant SaaS：认证 + 会员字段 =====
+  // 注册用户的密码（bcrypt 哈希），区别于旧的 ADMIN_PASSWORD 单管理员模式
+  passwordHash  String?
+  // 会员到期时间（vipExpireAt < now 且 isLifetime=false 时停机）
+  vipExpireAt   DateTime?
+  // 永久卡标记
+  isLifetime    Boolean  @default(false)
+  // 该用户允许同时运行的最大机器人数量
+  maxBots       Int      @default(3)
+  // 注册时间
+  registeredAt  DateTime @default(now())
+  // ===== SaaS 认证字段结束 =====
+
   exchangeAccounts ExchangeAccount[]
   smartTrades      SmartTrade[]
   bots             Bot[]
+  activationCodes  ActivationCode[] @relation("RedeemedCodes")
 }
+
+// ===== QY-quant SaaS：卡密表 =====
+// 存储激活码（月/季/年/永久），用户兑换后赋予会员有效期与并发配额
+model ActivationCode {
+  id        Int     @id @default(autoincrement())
+  // 卡密字符串，如 VIP-M-8F92A1
+  code      String  @unique
+  // 套餐类型：MONTHLY / QUARTERLY / YEARLY / LIFETIME
+  planType  String
+  // 有效天数（LIFETIME 卡为 0，兑换时直接标 isLifetime）
+  durationDays Int  @default(0)
+  // 该套餐允许的机器人并发上限
+  maxBots   Int     @default(3)
+  // 状态：UNUSED / USED / DISABLED
+  status    String  @default("UNUSED")
+  // 被哪个用户兑换
+  usedByUserId Int?
+  usedBy    User?   @relation("RedeemedCodes", fields: [usedByUserId], references: [id])
+  // 兑换时间
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+}
+// ===== 卡密表结束 =====
 
 model ExchangeAccount {
   id           Int     @id @default(autoincrement())

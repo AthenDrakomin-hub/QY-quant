@@ -1,3 +1,4 @@
+export * from "./auth/router.js";
 export * from "./exchange-accounts/router.js";
 export * from "./symbols/router.js";
 export * from "./candles/router.js";

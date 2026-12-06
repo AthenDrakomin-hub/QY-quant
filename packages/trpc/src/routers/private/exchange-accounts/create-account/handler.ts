@@ -1,4 +1,4 @@
-import { xprisma } from "@opentrader/db";
+import { xprisma, encryptSecret } from "@opentrader/db";
 import { eventBus } from "@opentrader/event-bus";
 import { checkExchangeCredentials } from "../../../../utils/exchange-account.js";
 import type { Context } from "../../../../utils/context.js";
@@ -12,9 +12,14 @@ type Options = {
 };
 
 export async function createExchangeAccount({ input, ctx }: Options) {
+  // ===== QY-quant SaaS：API 密钥落库前加密（AES-256-GCM）=====
+  const { apiKey, secretKey, password, ...rest } = input;
   let exchangeAccount = await xprisma.exchangeAccount.create({
     data: {
-      ...input,
+      ...rest,
+      apiKey: encryptSecret(apiKey) ?? apiKey,
+      secretKey: encryptSecret(secretKey) ?? secretKey,
+      password: password ? encryptSecret(password) ?? password : undefined,
       owner: {
         connect: {
           id: ctx.user.id,
