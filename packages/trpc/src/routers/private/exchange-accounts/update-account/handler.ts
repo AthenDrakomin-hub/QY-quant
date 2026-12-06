@@ -1,4 +1,4 @@
-import { xprisma } from "@opentrader/db";
+import { xprisma, encryptSecret } from "@opentrader/db";
 import { checkExchangeCredentials } from "../../../../utils/exchange-account.js";
 import type { Context } from "../../../../utils/context.js";
 import type { TUpdateExchangeAccountInputSchema } from "./schema.js";
@@ -12,12 +12,27 @@ type Options = {
 };
 
 export async function updateExchangeAccount({ input, ctx }: Options) {
+  // ===== QY-quant SaaS：更新时 API 密钥落库前加密 =====
+  const { apiKey, secretKey, password, ...restBody } = input.body as Record<
+    string,
+    unknown
+  >;
+  const data: Record<string, unknown> = {
+    ...restBody,
+    apiKey: apiKey !== undefined ? encryptSecret(apiKey as string) ?? apiKey : undefined,
+    secretKey:
+      secretKey !== undefined
+        ? encryptSecret(secretKey as string) ?? secretKey
+        : undefined,
+    password:
+      password !== undefined ? encryptSecret(password as string) ?? password : undefined,
+  };
   let exchangeAccount = await xprisma.exchangeAccount.update({
     where: {
       id: input.id,
       ownerId: ctx.user.id,
     },
-    data: input.body,
+    data: data as never,
   });
 
   // It's important to trigger the event before checking the credentials

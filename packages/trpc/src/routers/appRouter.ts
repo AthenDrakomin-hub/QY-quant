@@ -1,5 +1,6 @@
 import { trpc } from "../trpc.js";
 import {
+  authRouter,
   botRouter,
   exchangeAccountsRouter,
   dcaBotRouter,
@@ -13,6 +14,7 @@ import {
 import { publicRouter } from "./public/router.js";
 
 export const appRouter = trpc.router({
+  auth: authRouter,
   exchangeAccount: exchangeAccountsRouter,
   symbol: symbolsRouter,
   candles: candlesRouter,

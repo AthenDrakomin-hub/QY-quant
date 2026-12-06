@@ -18,3 +18,6 @@
 export { trpc } from "./trpc.js";
 export { type AppRouter, appRouter } from "./routers/appRouter.js";
 export { createContext, type Context } from "./utils/context.js";
+// ===== QY-quant SaaS 认证工具导出 =====
+export { verifyToken, signToken, hashPassword, verifyPassword } from "./utils/auth.js";
+export type { JwtPayload } from "./utils/auth.js";

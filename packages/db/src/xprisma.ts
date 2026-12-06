@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { MarketData, StrategyAction, StrategyError, StrategyEventType } from "@opentrader/types";
+import { decryptSecret } from "./crypto.js";
 import { dcaBotModel } from "./extension/models/dca-bot.model.js";
 import { gridBotModel } from "./extension/models/grid-bot.model.js";
 import { orderModel } from "./extension/models/order.model.js";
@@ -94,9 +95,11 @@ const xprismaClient = prismaClient.$extends({
         compute(exchangeAccount) {
           return {
             code: exchangeAccount.exchangeCode,
-            apiKey: exchangeAccount.apiKey,
-            secretKey: exchangeAccount.secretKey,
-            password: exchangeAccount.password,
+            // ===== QY-quant SaaS：仅内存解密（落库为密文）=====
+            apiKey: decryptSecret(exchangeAccount.apiKey) ?? "",
+            secretKey: decryptSecret(exchangeAccount.secretKey) ?? "",
+            password: decryptSecret(exchangeAccount.password),
+            // ===== SaaS 内存解密结束 =====
             isDemoAccount: exchangeAccount.isDemoAccount,
             isPaperAccount: exchangeAccount.isPaperAccount,
           };

@@ -5,6 +5,161 @@
     <link rel="icon" ref="/favicon.ico" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Opentrader</title>
+    <script>
+      // 让 healthcheck 走同源后端，避免默认 http://localhost:8000 在 Docker/远程部署下失效
+      try {
+        if (!localStorage.getItem("APP_URL")) {
+          localStorage.setItem("APP_URL", window.location.origin);
+        }
+      } catch (e) {}
+
+      // ===== QY-quant SaaS：登录入口 + 兑换卡密入口（DOM 注入，不依赖闭源主 UI）=====
+      // 闭源主 UI 是 React SPA，启动时会重渲染并清空 body，可能把注入的控件冲掉。
+      // 因此把控件挂到 body 顶层，并用 MutationObserver 自愈：被移除就重新挂回。
+      (function saasWidgets() {
+        const token = localStorage.getItem("ADMIN_PASSWORD");
+        const BASE = window.location.origin;
+        let panel = null;
+        let observer = null;
+
+        const callAuth = async (path, json, isMutation) => {
+          // 绝对 URL，避免闭源 SPA 在 iframe/webview 下 relative fetch 解析到错误 origin
+          const url = window.location.origin + "/api/trpc/" + path;
+          const headers = { "Content-Type": "application/json" };
+          if (token) headers["Authorization"] = token;
+          // tRPC 11 约定: query 走 GET(无 body), mutation 走 POST(单调用 { json })
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 10000);
+          let res;
+          try {
+            res = isMutation
+              ? await fetch(url, {
+                  method: "POST",
+                  headers,
+                  body: JSON.stringify({ json: json ?? {} }),
+                  signal: ctrl.signal,
+                })
+              : await fetch(url, { method: "GET", headers, signal: ctrl.signal });
+          } finally {
+            clearTimeout(timer);
+          }
+          if (!res.ok) {
+            let msg = res.status + " " + res.statusText;
+            try { const j = await res.json(); if (j?.error?.json?.message) msg = j.error.json.message; } catch (e) {}
+            throw new Error(msg);
+          }
+          const data = await res.json();
+          return data?.result?.data?.json ?? data?.result ?? null;
+        };
+
+        const mount = (el) => {
+          if (!document.body) { setTimeout(() => mount(el), 50); return; }
+          document.body.appendChild(el);
+        };
+
+        // 当 SPA 移除控件时重新挂回（幂等：已存在则跳过）
+        const ensureMounted = () => {
+          if (panel && !document.body.contains(panel)) mount(panel);
+        };
+        const startObserver = () => {
+          if (observer) return;
+          // 只监听 body 直接子节点的增删（SPA 重挂载会替换/清空 body 顶层），
+          // 不用 subtree，避免面板自身状态变化（状态文案、折叠）触发自我重挂。
+          observer = new MutationObserver(ensureMounted);
+          observer.observe(document.body, { childList: true });
+        };
+
+        if (!token) {
+          // 未登录：左上角「登录 / 注册」
+          const btn = document.createElement("div");
+          btn.id = "saas-login-btn";
+          btn.style.cssText =
+            "position:fixed;top:12px;left:12px;z-index:99999;background:#38bdf8;color:#0f172a;" +
+            "padding:8px 14px;border-radius:8px;font:600 13px/1 -apple-system,Segoe UI,Roboto,sans-serif;" +
+            "cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.3);";
+          btn.textContent = "🔐 登录 / 注册";
+          btn.addEventListener("click", () => { window.location.href = "/login"; });
+          mount(btn);
+        } else {
+          // 已登录：左下角「兑换卡密」面板（可折叠）
+          panel = document.createElement("div");
+          panel.id = "saas-redeem-panel";
+          panel.style.cssText =
+            "position:fixed;bottom:16px;left:12px;z-index:99999;background:#1e293b;color:#e2e8f0;" +
+            "border:1px solid #334155;border-radius:12px;padding:14px;width:300px;" +
+            "box-shadow:0 8px 24px rgba(0,0,0,.4);font:13px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;";
+          panel.innerHTML =
+            '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">' +
+            '  <strong style="color:#f1f5f9;font-size:14px;">💳 兑换卡密</strong>' +
+            '  <a href="/admin" target="_blank" style="color:#38bdf8;font-size:12px;">管理后台</a>' +
+            "</div>" +
+            '<div id="saas-status" style="color:#94a3b8;margin-bottom:10px;">加载中…</div>' +
+            '<input id="saas-code" placeholder="输入卡密，如 VIP-XXXX 或 LT-XXXX" ' +
+            '  style="width:100%;padding:8px 10px;border-radius:8px;border:1px solid #334155;' +
+            '  background:#0f172a;color:#f1f5f9;font-size:13px;outline:none;box-sizing:border-box;" />' +
+            '<div id="saas-actions" style="display:flex;gap:8px;margin-top:10px;">' +
+            '  <button id="saas-redeem-btn" style="flex:1;padding:8px;border:none;border-radius:8px;' +
+            '    background:#38bdf8;color:#0f172a;font-weight:600;cursor:pointer;">兑换</button>' +
+            '  <button id="saas-redeem-toggle" style="padding:8px 12px;border:none;border-radius:8px;' +
+            '    background:#334155;color:#cbd5e1;cursor:pointer;">收起</button>' +
+            "</div>" +
+            '<div id="saas-redeem-msg" style="margin-top:8px;font-size:12px;min-height:16px;"></div>';
+
+          const statusEl = panel.querySelector("#saas-status");
+          const msgEl = panel.querySelector("#saas-redeem-msg");
+          const btnEl = panel.querySelector("#saas-redeem-btn");
+          const codeEl = panel.querySelector("#saas-code");
+          const actionsEl = panel.querySelector("#saas-actions");
+
+          const refreshStatus = async () => {
+            try {
+              const r = await callAuth("auth.status", null, false);
+              if (!r) { statusEl.textContent = "未获取到会员信息"; return; }
+              statusEl.innerHTML =
+                (r.active ? "✅ <b>会员已激活</b>" : "❌ <b>会员未激活</b>") +
+                (r.isLifetime ? " · 永久" : "") +
+                (r.vipExpireAt && !r.isLifetime ? " · 到期 " + new Date(r.vipExpireAt).toLocaleDateString() : "") +
+                '<br>并发上限 ' + r.maxBots + " · 运行中 " + r.enabledBots +
+                (r.isCloseOnly ? '<br>⚠️ 仅平仓模式' : "");
+            } catch (e) {
+              statusEl.textContent = "状态加载失败：" + (e?.name === "AbortError" ? "请求超时" : e.message);
+            }
+          };
+
+          panel.querySelector("#saas-redeem-toggle").addEventListener("click", (e) => {
+            const hidden = codeEl.style.display === "none";
+            [codeEl, actionsEl, msgEl].forEach((n) => { n.style.display = hidden ? "" : "none"; });
+            e.target.textContent = hidden ? "收起" : "展开";
+          });
+
+          btnEl.addEventListener("click", async () => {
+            const code = codeEl.value.trim();
+            if (!code) { msgEl.textContent = "请输入卡密"; msgEl.style.color = "#f87171"; return; }
+            msgEl.textContent = "兑换中…"; msgEl.style.color = "#94a3b8";
+            btnEl.disabled = true;
+            try {
+              const r = await callAuth("auth.redeem", { code }, true);
+              if (!r) throw new Error("无返回");
+              msgEl.textContent = "✅ 兑换成功！" +
+                (r.isLifetime ? " 已获永久会员。" : " 已延长至 " + new Date(r.vipExpireAt).toLocaleDateString() + "。");
+              msgEl.style.color = "#4ade80";
+              codeEl.value = "";
+              await refreshStatus();
+            } catch (err) {
+              msgEl.textContent = "兑换失败：" + err.message;
+              msgEl.style.color = "#f87171";
+            } finally {
+              btnEl.disabled = false;
+            }
+          });
+
+          mount(panel);
+          startObserver();
+          refreshStatus();
+        }
+      })();
+      // ===== SaaS 登录/兑换入口结束 =====
+    </script>
     <script type="module" crossorigin src="/assets/index-DTKnr6h1.js"></script>
   </head>
   <body>

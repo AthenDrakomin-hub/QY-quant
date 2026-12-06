@@ -15,6 +15,9 @@ import { MarketsStream } from "./streams/markets.stream.js";
 import { OrderEvent, OrdersStream } from "./streams/orders.stream.js";
 import { BotManager } from "./bot.manager.js";
 import { TradeManager } from "./trade.manager.js";
+// ===== QY-quant SaaS 到期巡检 =====
+import { startExpiredMemberSweeper } from "./saas-expired-sweeper.js";
+// ===== SaaS 到期巡检导入结束 =====
 
 export class Platform {
   private ordersStream: OrdersStream;
@@ -22,6 +25,9 @@ export class Platform {
   private unsubscribeFromEventBus = () => {};
   private botManager: BotManager;
   private tradeManager: TradeManager;
+  // ===== QY-quant SaaS：到期巡检停止函数 =====
+  private stopExpiredSweeper: (() => void) | null = null;
+  // ===== SaaS 巡检字段结束 =====
 
   constructor(exchangeAccounts: ExchangeAccountWithCredentials[]) {
     EventEmitter.defaultMaxListeners = 0; // Disable Node.js max listeners warning
@@ -47,6 +53,10 @@ export class Platform {
     await this.marketStream.create();
 
     this.unsubscribeFromEventBus = this.subscribeToEventBus();
+
+    // ===== QY-quant SaaS：启动到期会员「仅平仓」巡检（每 5 分钟）=====
+    this.stopExpiredSweeper = startExpiredMemberSweeper({ runOnBoot: false });
+    // ===== SaaS 巡检启动结束 =====
   }
 
   async shutdown() {
@@ -58,6 +68,11 @@ export class Platform {
     this.marketStream.destroy();
 
     this.unsubscribeFromEventBus();
+
+    // ===== QY-quant SaaS：停止到期巡检 =====
+    this.stopExpiredSweeper?.();
+    this.stopExpiredSweeper = null;
+    // ===== SaaS 巡检停止结束 =====
   }
 
   async removeDeprecatedExchanges() {
