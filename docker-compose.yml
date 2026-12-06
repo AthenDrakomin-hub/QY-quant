@@ -8,11 +8,13 @@ services:
       - "5000:5000"
     volumes:
       - ./opentrader_data:/app/data
+      - ./strategies:/app/data/strategies
     environment:
       DATABASE_URL: file:/app/data/dev.db
       ADMIN_PASSWORD: opentrader
       HOST: 0.0.0.0
       PORT: 5000
+      CUSTOM_STRATEGIES_PATH: /app/data/strategies
   monolith:
     build:
       context: .
